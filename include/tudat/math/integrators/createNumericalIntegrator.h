@@ -849,6 +849,8 @@ public:
 /*
  *  Class to define settings of the DIVA integrator, the variable-order Adams integrator of MATH77
  *  (F. T. Krogh). See divaIntegrator.h for the method and the limits of version 1.
+ *  The absolute tolerance has a lower limit (limit 9 in divaIntegrator.h): if it is too small for the largest
+ *  state component, DIVA stops with message index 2. In a propagation, check integrationCompletedSuccessfully( ).
  */
 template< typename IndependentVariableType = double >
 class DivaSettings : public IntegratorSettings< IndependentVariableType >

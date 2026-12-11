@@ -32,7 +32,9 @@
  *      4. One absolute local error tolerance for all components (Option 16). No relative tolerance, no minimum
  *         or maximum step size and no order options.
  *      5. DIVA selects its own step sizes: after the first step, performIntegrationStep accepts only the value
- *         of getNextStepSize( ).
+ *         of getNextStepSize( ). getNextStepSize( ) gives TSPECS(2) after the step, that is the step just taken;
+ *         the next step of DIVA can be different. The Tudat controller gives this value back, and the wrapper
+ *         accepts only this value.
  *      6. No rollback (throws), no change of the state (throws unless the new state is equal to the current
  *         state), no evaluation of termination conditions on minor steps.
  *      7. integrateTo gives the end time to the last bit. It is possible on a new integrator or after an earlier
@@ -40,6 +42,16 @@
  *      8. DIVA prints its messages to standard output. DIVA message index 3 gives a printed warning and the
  *         integration continues. Each other index gives std::runtime_error; after an error the integrator cannot
  *         continue. Each start sets the stop level of the DIVA message routine MESS to 8 (process-wide).
+ *         The time in the warning and error texts of this wrapper is TSPECS(1). This can be a trial point of
+ *         DIVA, not TN of the last accepted step.
+ *      9. Lower limit of the tolerance. If the absolute tolerance is too small for the round-off of the largest
+ *         state component, DIVA gives message index 2 ("Error tolerance too small") and the wrapper throws. In a
+ *         Tudat propagation the controller catches the exception and gives a shorter arc: check
+ *         integrationCompletedSuccessfully( ). The limit is not sharp, and a run can stop late in the arc.
+ *         Measured examples: Kepler orbit in units a = 1, mu = 1: about 1E-13. 5-year propagations in SI units:
+ *         Moon (geocentric), smallest tolerance that completed 5E-4 m (error 0.52 m); Mars barycentre
+ *         (heliocentric) 0.5 m (error 613 m). The cause is the one absolute tolerance for all components
+ *         (limit 4).
  */
 
 #ifndef TUDAT_DIVA_INTEGRATOR_H
@@ -136,7 +148,7 @@ public:
         return recordedState_.data( );
     }
 
-    //! Step size for the next step: the initial step size before the first step, else TSPECS(2) of DIVA.
+    //! The initial step size before the first step, else TSPECS(2) of DIVA after the step (the step just taken).
     double nextStepSize( ) const;
 
     //! Number of equations.
@@ -268,7 +280,7 @@ public:
 
     ~DivaIntegrator( ) {}
 
-    //! Step size for the next step.
+    //! TSPECS(2) of DIVA after the step: the step just taken, not the next step of DIVA (see limit 5).
     TimeStepType getNextStepSize( ) const override
     {
         return core_.nextStepSize( );
