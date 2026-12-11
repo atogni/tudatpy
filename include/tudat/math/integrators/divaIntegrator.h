@@ -51,10 +51,15 @@
  *         state component, DIVA gives message index 2 ("Error tolerance too small") and the wrapper throws. In a
  *         Tudat propagation the controller catches the exception and gives a shorter arc: check
  *         integrationCompletedSuccessfully( ). The limit is not sharp, and a run can stop late in the arc.
- *         Measured examples: Kepler orbit in units a = 1, mu = 1: about 1E-13. 5-year propagations in SI units:
- *         Moon (geocentric), smallest tolerance that completed 5E-4 m (error 0.52 m); Mars barycentre
- *         (heliocentric) 0.5 m (error 613 m). The cause is the one absolute tolerance for all components
- *         (limit 4).
+ *         Measured examples: Kepler orbit in units a = 1, mu = 1: about 1E-13. 5-year propagations in SI units
+ *         (maximum position error against a reference): with one tolerance, Moon (geocentric) smallest tolerance
+ *         that completed 5E-4 m (error 0.52 m), Mars barycentre (heliocentric) 0.05 m (error 43 m; 0.1 m to
+ *         0.3 m did not complete). With a position and a velocity tolerance: Moon best error 0.13 m (2E-3 m and
+ *         5E-9 m/s), Mars best error 0.050 m (0.05 m and 5E-10 m/s); the smallest velocity tolerances that
+ *         completed were 4.2E-9 m/s (Moon) and 5E-10 m/s (Mars). No tolerance gave 0.03 m or less. The cause of
+ *         the limit is the noise test of DIVA (message index 2), for each tolerance group: the failed runs stop
+ *         on a position equation when the position tolerance is the tighter one, and on a velocity equation when
+ *         the velocity tolerance is the tighter one.
  */
 
 #ifndef TUDAT_DIVA_INTEGRATOR_H

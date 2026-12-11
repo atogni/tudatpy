@@ -854,6 +854,10 @@ public:
  *  one for the velocity values of a state of 6 N values.
  *  The absolute tolerance has a lower limit (limit 9 in divaIntegrator.h): if it is too small for the largest
  *  state component, DIVA stops with message index 2. In a propagation, check integrationCompletedSuccessfully( ).
+ *  Each of the two tolerances has its own lower limit. Measured in 5-year propagations: the best ratios of the
+ *  position tolerance to the velocity tolerance were 4E5 s (Moon, about 1/n, n the mean motion) and 1E8 s (Mars,
+ *  about 10/n). They gave smaller errors than one tolerance (Moon 0.13 m against 0.52 m, Mars 0.050 m against
+ *  43 m), but not 0.03 m or less.
  */
 template< typename IndependentVariableType = double >
 class DivaSettings : public IntegratorSettings< IndependentVariableType >
