@@ -20,12 +20,14 @@ set(numerical_integrators_SOURCES
         "rungeKuttaVariableStepSizeIntegrator.cpp"
         "adamsBashforthMoultonIntegrator.cpp"
         "bulirschStoerVariableStepsizeIntegrator.cpp"
+        "divaIntegrator.cpp"
         )
 
 # Add header files.
 set(numerical_integrators_HEADERS
         "adamsBashforthMoultonIntegrator.h"
         "createNumericalIntegrator.h"
+        "divaIntegrator.h"
         "bulirschStoerVariableStepsizeIntegrator.h"
         "euler.h"
         "numericalIntegrator.h"
@@ -40,6 +42,7 @@ set(numerical_integrators_HEADERS
 TUDAT_ADD_LIBRARY("numerical_integrators"
         "${numerical_integrators_SOURCES}"
         "${numerical_integrators_HEADERS}"
+        PUBLIC_LINKS tudat_diva
 #        PRIVATE_LINKS "Boost::boost"
 #        PRIVATE_INCLUDES "${EIGEN3_INCLUDE_DIRS}" "${Boost_INCLUDE_DIRS}"
         )

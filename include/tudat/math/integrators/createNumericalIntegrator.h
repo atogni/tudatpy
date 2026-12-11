@@ -21,6 +21,7 @@
 #include "tudat/math/integrators/rungeKuttaFixedStepSizeIntegrator.h"
 #include "tudat/math/integrators/euler.h"
 #include "tudat/math/integrators/adamsBashforthMoultonIntegrator.h"
+#include "tudat/math/integrators/divaIntegrator.h"
 #include "tudat/math/integrators/rungeKuttaVariableStepSizeIntegrator.h"
 #include "tudat/math/integrators/stepSizeController.h"
 
@@ -32,7 +33,7 @@ namespace numerical_integrators
 
 // Enum to define available integrators.
 //! @get_docstring(AvailableIntegrators.__docstring__)
-enum AvailableIntegrators { euler, rungeKutta4, rungeKuttaFixedStepSize, rungeKuttaVariableStepSize, bulirschStoer, adamsBashforthMoulton };
+enum AvailableIntegrators { euler, rungeKutta4, rungeKuttaFixedStepSize, rungeKuttaVariableStepSize, bulirschStoer, adamsBashforthMoulton, diva };
 
 class IntegratorStepSizeValidationSettings
 {
@@ -844,6 +845,40 @@ public:
     IndependentVariableType bandwidth_;
 };
 
+// Class to define settings of the DIVA integrator (MATH77)
+/*
+ *  Class to define settings of the DIVA integrator, the variable-order Adams integrator of MATH77
+ *  (F. T. Krogh). See divaIntegrator.h for the method and the limits of version 1.
+ */
+template< typename IndependentVariableType = double >
+class DivaSettings : public IntegratorSettings< IndependentVariableType >
+{
+public:
+    // Constructor
+    /*
+     *  Constructor for DIVA integrator settings.
+     *  \param initialTimeStep Initial time (independent variable) step. DIVA changes the step during integration.
+     *  \param absoluteErrorTolerance Absolute local error tolerance per step, the same for all state components.
+     */
+    DivaSettings( const IndependentVariableType initialTimeStep, const double absoluteErrorTolerance ):
+        IntegratorSettings< IndependentVariableType >( diva, initialTimeStep, false ), absoluteErrorTolerance_( absoluteErrorTolerance )
+    {}
+
+    virtual std::shared_ptr< IntegratorSettings< IndependentVariableType > > clone( ) const
+    {
+        return std::make_shared< DivaSettings< IndependentVariableType > >( this->initialTimeStep_, absoluteErrorTolerance_ );
+    }
+
+    // Destructor
+    /*
+     *  Destructor
+     */
+    ~DivaSettings( ) {}
+
+    // Absolute local error tolerance per step
+    double absoluteErrorTolerance_;
+};
+
 template< typename IndependentVariableType = double >
 inline std::shared_ptr< IntegratorSettings< IndependentVariableType > > eulerSettings( const IndependentVariableType initialTimeStep,
                                                                                        const bool assessTerminationOnMinorSteps = false )
@@ -1449,6 +1484,37 @@ createIntegrator(
                                                                                 IndependentVariableStepType > >( integrator )
                             ->setFixedStepSize( true );
                 }
+            }
+            break;
+        }
+        case diva: {
+            // Check that integrator type has been cast properly
+            std::shared_ptr< DivaSettings< IndependentVariableType > > divaSettings =
+                    std::dynamic_pointer_cast< DivaSettings< IndependentVariableType > >( integratorSettings );
+            if( divaSettings == nullptr )
+            {
+                throw std::runtime_error(
+                        "Error, type of integrator settings (DivaSettings) not compatible with "
+                        "selected integrator (derived class of IntegratorSettings must be DivaSettings "
+                        "for this type)." );
+            }
+
+            if constexpr( IsDivaSupportedType< IndependentVariableType, DependentVariableType, IndependentVariableStepType >::value )
+            {
+                // Create integrator
+                integrator = std::make_shared<
+                        DivaIntegrator< IndependentVariableType, DependentVariableType, DependentVariableType, IndependentVariableStepType > >(
+                        stateDerivativeFunction,
+                        initialTime,
+                        initialState,
+                        static_cast< IndependentVariableStepType >( divaSettings->initialTimeStep_ ),
+                        divaSettings->absoluteErrorTolerance_ );
+            }
+            else
+            {
+                throw std::runtime_error(
+                        "Error when creating DIVA integrator: version 1 supports only double time, double time step and an Eigen "
+                        "state of double." );
             }
             break;
         }
