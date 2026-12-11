@@ -46,3 +46,5 @@ TUDAT_ADD_TEST_CASE(PerBlockStepSizeControl
 
 TUDAT_ADD_TEST_CASE(IntegratorOrders
         PRIVATE_LINKS ${Tudat_PROPAGATION_LIBRARIES})
+
+TUDAT_ADD_TEST_CASE(DivaIntegrator PRIVATE_LINKS tudat_test_support tudat_numerical_integrators tudat_diva)
