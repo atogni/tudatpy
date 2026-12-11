@@ -57,9 +57,10 @@
  *         0.3 m did not complete). With a position and a velocity tolerance: Moon best error 0.13 m (2E-3 m and
  *         5E-9 m/s), Mars best error 0.050 m (0.05 m and 5E-10 m/s); the smallest velocity tolerances that
  *         completed were 4.2E-9 m/s (Moon) and 5E-10 m/s (Mars). No tolerance gave 0.03 m or less. The cause of
- *         the limit is the noise test of DIVA (message index 2), for each tolerance group: the failed runs stop
- *         on a position equation when the position tolerance is the tighter one, and on a velocity equation when
- *         the velocity tolerance is the tighter one.
+ *         the limit is the noise test of DIVA (message index 2), for each tolerance group. With the ratio
+ *         m = ( position tolerance / velocity tolerance ) x n (n the mean motion): for m <= 0.01 all failed runs
+ *         stopped on a position equation, for m >= 3 all stopped on a velocity equation, and for m from 0.1 to 1
+ *         they stopped on equations of the two kinds (Moon, m = 1: velocity equations only).
  */
 
 #ifndef TUDAT_DIVA_INTEGRATOR_H
@@ -325,9 +326,9 @@ public:
     //! Constructor with one absolute tolerance for the position values and one for the velocity values.
     /*!
      *  The state must have 6 N values (N >= 1): in each block of 6 values, the values 1 to 3 get the position
-     *  tolerance and the values 4 to 6 get the velocity tolerance. The rule is by index (an Eigen matrix is read
-     *  column by column): the integrator does not know the meaning of a value. Throws if the state does not have
-     *  6 N values.
+     *  tolerance and the values 4 to 6 get the velocity tolerance. The rule is by index in the storage order of
+     *  the Eigen state (column by column for the default column-major matrix, row by row for a row-major matrix):
+     *  the integrator does not know the meaning of a value. Throws if the state does not have 6 N values.
      *  \param stateDerivativeFunction State derivative function.
      *  \param intervalStart Initial time.
      *  \param initialState Initial state.
