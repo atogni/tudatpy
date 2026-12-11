@@ -343,6 +343,39 @@ void checkSameRun( const RunRecord& a, const RunRecord& b, const bool compareSte
     }
 }
 
+//! Sends std::cerr to a string buffer; the destructor (or restore) puts back the old buffer, also after an exception.
+class CerrCapture
+{
+public:
+    CerrCapture( ): oldBuffer_( std::cerr.rdbuf( buffer_.rdbuf( ) ) ) {}
+
+    ~CerrCapture( )
+    {
+        restore( );
+    }
+
+    CerrCapture( const CerrCapture& ) = delete;
+    CerrCapture& operator=( const CerrCapture& ) = delete;
+
+    void restore( )
+    {
+        if( oldBuffer_ != nullptr )
+        {
+            std::cerr.rdbuf( oldBuffer_ );
+            oldBuffer_ = nullptr;
+        }
+    }
+
+    std::string str( ) const
+    {
+        return buffer_.str( );
+    }
+
+private:
+    std::stringstream buffer_;
+    std::streambuf* oldBuffer_;
+};
+
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE( test_diva_integrator )
@@ -404,8 +437,7 @@ BOOST_AUTO_TEST_CASE( testDivaBitForBitWithDirectDriver )
 //! Test B: Kepler against the exact solution, through createIntegrator.
 BOOST_AUTO_TEST_CASE( testDivaKeplerAccuracy )
 {
-    std::stringstream warnings;
-    std::streambuf* oldCerr = std::cerr.rdbuf( warnings.rdbuf( ) );
+    CerrCapture warnings;
 
     std::vector< double > maximumPositionErrors;
     std::vector< double > finalPositionErrors;
@@ -448,7 +480,7 @@ BOOST_AUTO_TEST_CASE( testDivaKeplerAccuracy )
                                      << ", velocity error at t_end " << text17( velocityError ) << ", energy error at t_end "
                                      << text17( energyError ) );
     }
-    std::cerr.rdbuf( oldCerr );
+    warnings.restore( );
 
     BOOST_CHECK_LT( maximumPositionErrors[ 1 ], maximumPositionErrors[ 0 ] );
     BOOST_CHECK_LT( maximumPositionErrors[ 2 ], maximumPositionErrors[ 1 ] );
@@ -599,8 +631,7 @@ BOOST_AUTO_TEST_CASE( testDivaDerivativeException )
 BOOST_AUTO_TEST_CASE( testDivaMessage )
 {
     DivaIntegrator<> integrator( &keplerStateDerivative, 0.0, initialState( ), initialStep, 1.0E-30 );
-    std::stringstream warnings;
-    std::streambuf* oldCerr = std::cerr.rdbuf( warnings.rdbuf( ) );
+    CerrCapture warnings;
     bool thrown = false;
     std::string message;
     double stepSize = initialStep;
@@ -618,7 +649,7 @@ BOOST_AUTO_TEST_CASE( testDivaMessage )
             message = error.what( );
         }
     }
-    std::cerr.rdbuf( oldCerr );
+    warnings.restore( );
     BOOST_CHECK( thrown );
     BOOST_CHECK( message.find( "DIVA message index" ) != std::string::npos );
     BOOST_TEST_MESSAGE( "Tolerance 1E-30: exception after " << k << " calls: " << message << "; warnings: " << warnings.str( ) );

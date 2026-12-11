@@ -27,8 +27,9 @@ DOI 10.1007/BFb0066584.
 
 ## Licence
 
-The 8 source files have the notice "Copyright (c) 1996 California Institute of Technology, Pasadena, CA. ALL RIGHTS
-RESERVED. Based on Government Sponsored Research NAS7-03001." The conditions and the disclaimer are in the file
+The 4 C files (`diva.c`, `dmess.c`, `mess.c`, `optchk.c`) have the notice "Copyright (c) 1996 California Institute
+of Technology, Pasadena, CA. ALL RIGHTS RESERVED. Based on Government Sponsored Research NAS7-03001." The 4 headers
+have no notice. The conditions and the disclaimer are in the file
 `license` of this folder (a BSD 3-Clause form). Keep `license` with these files, in source form and with a binary.
 
 ## The new files `fcrt.h` and `fhelp.c`

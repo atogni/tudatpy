@@ -485,27 +485,36 @@ void DivaCore::divafCallback( double tspecs[], double y[], double f[], long kord
 void DivaCore::divaoCallback( double tspecs[], double y[], double f[], long kord[] )
 {
     TUDAT_UNUSED_PARAMETER( f );
-    const long index = kord[ 0 ];
-    if( index == 6 )
+    // An exception must not pass through the C frames of DIVA (for example a failed allocation of the error text).
+    try
     {
-        // End of a step (Option 6). Record the step if KSTEP (Section B.7.c) increased.
-        long id[ 5 ] = { 0, 0, 0, 0, 0 };
-        double rd[ 3 ] = { 0.0, 0.0, 0.0 };
-        ::divaco( id, rd );
-        if( id[ 1 ] > lastRecordedKstep_ )
+        const long index = kord[ 0 ];
+        if( index == 6 )
         {
-            lastRecordedKstep_ = id[ 1 ];
-            recordedTime_ = tspecs[ 0 ];
-            std::copy( y, y + numberOfEquations_, recordedState_.begin( ) );
-            stepRecorded_ = true;
-            resumeKord1_ = index;
+            // End of a step (Option 6). Record the step if KSTEP (Section B.7.c) increased.
+            long id[ 5 ] = { 0, 0, 0, 0, 0 };
+            double rd[ 3 ] = { 0.0, 0.0, 0.0 };
+            ::divaco( id, rd );
+            if( id[ 1 ] > lastRecordedKstep_ )
+            {
+                lastRecordedKstep_ = id[ 1 ];
+                recordedTime_ = tspecs[ 0 ];
+                std::copy( y, y + numberOfEquations_, recordedState_.begin( ) );
+                stepRecorded_ = true;
+                resumeKord1_ = index;
+                kord[ 0 ] = -1;
+            }
+        }
+        else if( index != 3 && index != 4 )
+        {
+            callbackError_ = "Error in DIVA integrator: unexpected DIVAO call with KORD(1) = " + std::to_string( index ) + " at t = " +
+                             toText( tspecs[ 0 ] ) + ".";
             kord[ 0 ] = -1;
         }
     }
-    else if( index != 3 && index != 4 )
+    catch( ... )
     {
-        callbackError_ = "Error in DIVA integrator: unexpected DIVAO call with KORD(1) = " + std::to_string( index ) + " at t = " +
-                         toText( tspecs[ 0 ] ) + ".";
+        callbackException_ = std::current_exception( );
         kord[ 0 ] = -1;
     }
 }
