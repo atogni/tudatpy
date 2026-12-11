@@ -29,8 +29,11 @@
  *      3. DIVA keeps its state in global C variables. Thus one DIVA integrator can be active in a process at a
  *         time; a second one throws at its first step. DIVA is not safe for threads. This check cannot see code
  *         that calls the C functions of DIVA directly.
- *      4. One absolute local error tolerance for all components (Option 16). No relative tolerance, no minimum
- *         or maximum step size and no order options.
+ *      4. Absolute local error tolerances only (Option 16). Either one tolerance for all components, or one
+ *         tolerance for the position values and one for the velocity values of a state of 6 N values (for each
+ *         body: 3 position values, then 3 velocity values). The rule is by index: the integrator does not know the
+ *         meaning of a value. The relative error test of DIVA is relative to the change of the solution in one
+ *         step, not to the solution; it is not used. No minimum or maximum step size and no order options.
  *      5. DIVA selects its own step sizes: after the first step, performIntegrationStep accepts only the value
  *         of getNextStepSize( ). getNextStepSize( ) gives TSPECS(2) after the step, that is the step just taken;
  *         the next step of DIVA can be different. The Tudat controller gives this value back, and the wrapper
@@ -63,6 +66,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
@@ -114,6 +118,29 @@ public:
               const long numberOfEquations,
               const double initialStepSize,
               const double absoluteErrorTolerance );
+
+    //! Constructor with one absolute tolerance for the position values and one for the velocity values.
+    /*!
+     *  The state must have 6 N values (N >= 1). In each block of 6 values, the values 1 to 3 get the position
+     *  tolerance and the values 4 to 6 get the velocity tolerance (Option 16 with NEQ / 3 groups). The rule is by
+     *  index: the integrator does not know the meaning of a value.
+     *  \param derivativeFunction Derivative function.
+     *  \param initialTime Initial time; |initialTime| must be less than 1.0E+100.
+     *  \param initialState Pointer to numberOfEquations initial values (finite).
+     *  \param numberOfEquations Number of first-order equations (6 N, N >= 1; else this constructor throws).
+     *  \param initialStepSize Initial step size (finite, not zero, |h| less than 1.0E+100).
+     *  \param positionErrorTolerance Absolute local error tolerance per step of the position values (finite,
+     *      larger than 0).
+     *  \param velocityErrorTolerance Absolute local error tolerance per step of the velocity values (finite,
+     *      larger than 0).
+     */
+    DivaCore( const DerivativeFunction& derivativeFunction,
+              const double initialTime,
+              const double* initialState,
+              const long numberOfEquations,
+              const double initialStepSize,
+              const double positionErrorTolerance,
+              const double velocityErrorTolerance );
 
     //! Destructor. Releases the DIVA token if this object holds it.
     ~DivaCore( );
@@ -176,6 +203,18 @@ public:
     void divaoCallback( double tspecs[], double y[], double f[], long kord[] );
 
 private:
+    //! Constructor that the two public constructors call.
+    /*!
+     *  \param errorGroups For each tolerance group of Option 16: the index of its last equation (counted from 1)
+     *      and its absolute tolerance. The indices increase and the last one is numberOfEquations.
+     */
+    DivaCore( const DerivativeFunction& derivativeFunction,
+              const double initialTime,
+              const double* initialState,
+              const long numberOfEquations,
+              const double initialStepSize,
+              const std::vector< std::pair< long, double > >& errorGroups );
+
     enum DivaMode { notStarted, stepping, endReached };
 
     enum ReturnKind { acceptedStep, endPointReached, restartWarning };
@@ -200,7 +239,7 @@ private:
 
     double initialStepSize_;
 
-    double absoluteErrorTolerance_;
+    std::vector< std::pair< long, double > > errorGroups_;
 
     double direction_;
 
@@ -276,6 +315,35 @@ public:
                static_cast< long >( initialState.rows( ) * initialState.cols( ) ),
                initialStepSize,
                absoluteErrorTolerance )
+    {}
+
+    //! Constructor with one absolute tolerance for the position values and one for the velocity values.
+    /*!
+     *  The state must have 6 N values (N >= 1): in each block of 6 values, the values 1 to 3 get the position
+     *  tolerance and the values 4 to 6 get the velocity tolerance. The rule is by index (an Eigen matrix is read
+     *  column by column): the integrator does not know the meaning of a value. Throws if the state does not have
+     *  6 N values.
+     *  \param stateDerivativeFunction State derivative function.
+     *  \param intervalStart Initial time.
+     *  \param initialState Initial state.
+     *  \param initialStepSize Initial step size (its sign gives the direction of the stepping mode).
+     *  \param positionErrorTolerance Absolute local error tolerance per step of the position values.
+     *  \param velocityErrorTolerance Absolute local error tolerance per step of the velocity values.
+     */
+    DivaIntegrator( const StateDerivativeFunction& stateDerivativeFunction,
+                    const IndependentVariableType intervalStart,
+                    const StateType& initialState,
+                    const TimeStepType initialStepSize,
+                    const double positionErrorTolerance,
+                    const double velocityErrorTolerance ):
+        Base( stateDerivativeFunction ), rows_( initialState.rows( ) ), cols_( initialState.cols( ) ),
+        core_( [ this ]( const double t, const double* y, double* f ) { evaluateDerivative( t, y, f ); },
+               intervalStart,
+               initialState.data( ),
+               static_cast< long >( initialState.rows( ) * initialState.cols( ) ),
+               initialStepSize,
+               positionErrorTolerance,
+               velocityErrorTolerance )
     {}
 
     ~DivaIntegrator( ) {}

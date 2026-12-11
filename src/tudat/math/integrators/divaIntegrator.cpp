@@ -100,6 +100,37 @@ std::string divaMessageText( const long index )
     }
 }
 
+//! Tolerance groups of Option 16 for a state of 6 N values: ( 3 g, tolerance ), g = 1 to NEQ / 3; the position
+//! tolerance for odd g, the velocity tolerance for even g.
+std::vector< std::pair< long, double > > positionVelocityGroups( const long numberOfEquations,
+                                                                 const double positionErrorTolerance,
+                                                                 const double velocityErrorTolerance )
+{
+    if( numberOfEquations < 6 || numberOfEquations % 6 != 0 )
+    {
+        throw std::runtime_error(
+                "Error in DIVA integrator: separate position and velocity tolerances need a state of 6 N values (for each "
+                "body: 3 position values, then 3 velocity values), but the state has " +
+                std::to_string( numberOfEquations ) + " values. Use one absolute tolerance for this state." );
+    }
+    if( !std::isfinite( positionErrorTolerance ) || !( positionErrorTolerance > 0.0 ) )
+    {
+        throw std::runtime_error( "Error in DIVA integrator: the position error tolerance is " + toText( positionErrorTolerance ) +
+                                  "; it must be finite and larger than 0." );
+    }
+    if( !std::isfinite( velocityErrorTolerance ) || !( velocityErrorTolerance > 0.0 ) )
+    {
+        throw std::runtime_error( "Error in DIVA integrator: the velocity error tolerance is " + toText( velocityErrorTolerance ) +
+                                  "; it must be finite and larger than 0." );
+    }
+    std::vector< std::pair< long, double > > groups;
+    for( long g = 1; g <= numberOfEquations / 3; g++ )
+    {
+        groups.push_back( std::make_pair( 3 * g, ( g % 2 == 1 ) ? positionErrorTolerance : velocityErrorTolerance ) );
+    }
+    return groups;
+}
+
 }  // namespace
 
 extern "C" {
@@ -139,8 +170,37 @@ DivaCore::DivaCore( const DerivativeFunction& derivativeFunction,
                     const long numberOfEquations,
                     const double initialStepSize,
                     const double absoluteErrorTolerance ):
+    DivaCore( derivativeFunction,
+              initialTime,
+              initialState,
+              numberOfEquations,
+              initialStepSize,
+              std::vector< std::pair< long, double > >( 1, std::make_pair( numberOfEquations, absoluteErrorTolerance ) ) )
+{}
+
+DivaCore::DivaCore( const DerivativeFunction& derivativeFunction,
+                    const double initialTime,
+                    const double* initialState,
+                    const long numberOfEquations,
+                    const double initialStepSize,
+                    const double positionErrorTolerance,
+                    const double velocityErrorTolerance ):
+    DivaCore( derivativeFunction,
+              initialTime,
+              initialState,
+              numberOfEquations,
+              initialStepSize,
+              positionVelocityGroups( numberOfEquations, positionErrorTolerance, velocityErrorTolerance ) )
+{}
+
+DivaCore::DivaCore( const DerivativeFunction& derivativeFunction,
+                    const double initialTime,
+                    const double* initialState,
+                    const long numberOfEquations,
+                    const double initialStepSize,
+                    const std::vector< std::pair< long, double > >& errorGroups ):
     derivativeFunction_( derivativeFunction ), numberOfEquations_( numberOfEquations ), initialStepSize_( initialStepSize ),
-    absoluteErrorTolerance_( absoluteErrorTolerance ), direction_( 0.0 ), recordedTime_( initialTime ), lastRecordedKstep_( 0 ),
+    errorGroups_( errorGroups ), direction_( 0.0 ), recordedTime_( initialTime ), lastRecordedKstep_( 0 ),
     resumeKord1_( 0 ), numberOfSteps_( 0 ), numberOfDerivativeCalls_( 0 ), stepRecorded_( false ), failed_( false ),
     mode_( notStarted )
 {
@@ -153,10 +213,26 @@ DivaCore::DivaCore( const DerivativeFunction& derivativeFunction,
         throw std::runtime_error( "Error in DIVA integrator: the state has " + std::to_string( numberOfEquations_ ) +
                                   " values; it must have 1 or more." );
     }
-    if( !std::isfinite( absoluteErrorTolerance_ ) || !( absoluteErrorTolerance_ > 0.0 ) )
+    long lastEquationOfGroup = 0;
+    for( const std::pair< long, double >& group: errorGroups_ )
     {
-        throw std::runtime_error( "Error in DIVA integrator: the absolute error tolerance is " + toText( absoluteErrorTolerance_ ) +
-                                  "; it must be finite and larger than 0." );
+        if( !( group.first > lastEquationOfGroup ) )
+        {
+            throw std::runtime_error( "Error in DIVA integrator: internal error in the tolerance groups." );
+        }
+        lastEquationOfGroup = group.first;
+    }
+    if( errorGroups_.empty( ) || lastEquationOfGroup != numberOfEquations_ )
+    {
+        throw std::runtime_error( "Error in DIVA integrator: internal error in the tolerance groups." );
+    }
+    for( const std::pair< long, double >& group: errorGroups_ )
+    {
+        if( !std::isfinite( group.second ) || !( group.second > 0.0 ) )
+        {
+            throw std::runtime_error( "Error in DIVA integrator: the absolute error tolerance is " + toText( group.second ) +
+                                      "; it must be finite and larger than 0." );
+        }
     }
     if( !std::isfinite( initialTime ) || !( std::fabs( initialTime ) < inputBound ) )
     {
@@ -178,14 +254,17 @@ DivaCore::DivaCore( const DerivativeFunction& derivativeFunction,
         }
     }
 
-    // Dimensions of Section B.1.a and B.1.d: TSPECS 4, Y 2 NEQ, F 21 NEQ + 1, KORD NEQ + 4.
+    // Dimensions of Section B.1.a and B.1.d, with G tolerance groups: TSPECS 4, Y 2 NEQ, F 21 NEQ + G (G
+    // tolerances, then the difference tables with 20 differences), KORD NEQ + 3 + G.
+    const long numberOfGroups = static_cast< long >( errorGroups_.size( ) );
     tspecs_.assign( 4, 0.0 );
     y_.assign( 2 * numberOfEquations_, 0.0 );
-    f_.assign( 21 * numberOfEquations_ + 1, 0.0 );
-    kord_.assign( numberOfEquations_ + 4, 0 );
+    f_.assign( 21 * numberOfEquations_ + numberOfGroups, 0.0 );
+    kord_.assign( numberOfEquations_ + 3 + numberOfGroups, 0 );
 
     // Options (Section B.6): -2 nominal values; 1 no initial-point output; 3 with K3 = 1 integrate to TSPECS(4);
-    // 6 with K6 = -1 DIVAO at the end of each step; 16 one group of NEQ equations, absolute tolerance F(NEQ + 1).
+    // 6 with K6 = -1 DIVAO at the end of each step; 16 with K16 = NEQ + 4 and M16 = NEQ + 1: group g has its last
+    // equation in KORD(NEQ + 3 + g) and its absolute tolerance in F(NEQ + g), g = 1 to G.
     iopt_ = { -2, 1, 3, 1, 6, -1, 16, numberOfEquations_ + 4, numberOfEquations_ + 1, 0 };
 }
 
@@ -250,9 +329,12 @@ void DivaCore::startDiva( const double stepSize, const double finalOutputPoint )
     std::fill( y_.begin( ), y_.end( ), 0.0 );
     std::copy( recordedState_.begin( ), recordedState_.end( ), y_.begin( ) );
     std::fill( f_.begin( ), f_.end( ), 0.0 );
-    f_[ neq ] = absoluteErrorTolerance_;
     std::fill( kord_.begin( ), kord_.end( ), 0 );
-    kord_[ neq + 3 ] = neq;
+    for( std::size_t g = 0; g < errorGroups_.size( ); g++ )
+    {
+        f_[ neq + g ] = errorGroups_[ g ].second;
+        kord_[ neq + 3 + g ] = errorGroups_[ g ].first;
+    }
 
     // MESS actions (mess.c comment header): MESTOP = 20 with stop level 8, then MERET = 51. Then a DIVA message
     // with a stop level of 8 or less returns to this class and does not stop the program.
@@ -271,8 +353,8 @@ void DivaCore::startDiva( const double stepSize, const double finalOutputPoint )
             tudatDivaOutput,
             4L,
             2 * neq,
-            21 * neq + 1,
-            neq + 4,
+            static_cast< long >( f_.size( ) ),
+            static_cast< long >( kord_.size( ) ),
             iopt_.data( ) );
     activeCore = nullptr;
 }
