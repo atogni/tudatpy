@@ -533,6 +533,7 @@ if (NOT DEFINED CMAKE_UNITY_BUILD_BATCH_SIZE)
 endif ()
 
 include(show_build_configuration)
+add_subdirectory(third_parties/diva)
 
 # Add Tudat subdirectories (libraries — built with unity)
 add_subdirectory(src/tudat/astro)
