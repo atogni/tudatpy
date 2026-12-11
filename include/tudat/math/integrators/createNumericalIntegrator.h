@@ -12,6 +12,7 @@
 #define TUDAT_CREATENUMERICALINTEGRATOR_H
 
 #include <memory>
+#include <limits>
 
 #include "tudat/basics/tudatTypeTraits.h"
 #include "tudat/basics/timeType.h"
@@ -849,6 +850,8 @@ public:
 /*
  *  Class to define settings of the DIVA integrator, the variable-order Adams integrator of MATH77
  *  (F. T. Krogh). See divaIntegrator.h for the method and the limits of version 1.
+ *  Two constructors: one absolute tolerance for all state components, or one tolerance for the position values and
+ *  one for the velocity values of a state of 6 N values.
  *  The absolute tolerance has a lower limit (limit 9 in divaIntegrator.h): if it is too small for the largest
  *  state component, DIVA stops with message index 2. In a propagation, check integrationCompletedSuccessfully( ).
  */
@@ -866,8 +869,30 @@ public:
         IntegratorSettings< IndependentVariableType >( diva, initialTimeStep, false ), absoluteErrorTolerance_( absoluteErrorTolerance )
     {}
 
+    // Constructor with one absolute tolerance for the position values and one for the velocity values
+    /*
+     *  Constructor for DIVA integrator settings with two absolute tolerances. The units are those of the state (m
+     *  and m/s for a state in SI units). The state must have 6 N values: in each block of 6 values, the values 1 to
+     *  3 get the position tolerance and the values 4 to 6 get the velocity tolerance. The rule is by index: the
+     *  integrator does not know the meaning of a value. A state with another size gives an error when the
+     *  integrator is made.
+     *  \param initialTimeStep Initial time (independent variable) step. DIVA changes the step during integration.
+     *  \param positionErrorTolerance Absolute local error tolerance per step of the position values.
+     *  \param velocityErrorTolerance Absolute local error tolerance per step of the velocity values.
+     */
+    DivaSettings( const IndependentVariableType initialTimeStep, const double positionErrorTolerance, const double velocityErrorTolerance ):
+        IntegratorSettings< IndependentVariableType >( diva, initialTimeStep, false ),
+        absoluteErrorTolerance_( std::numeric_limits< double >::quiet_NaN( ) ), separateTolerances_( true ),
+        positionErrorTolerance_( positionErrorTolerance ), velocityErrorTolerance_( velocityErrorTolerance )
+    {}
+
     virtual std::shared_ptr< IntegratorSettings< IndependentVariableType > > clone( ) const
     {
+        if( separateTolerances_ )
+        {
+            return std::make_shared< DivaSettings< IndependentVariableType > >(
+                    this->initialTimeStep_, positionErrorTolerance_, velocityErrorTolerance_ );
+        }
         return std::make_shared< DivaSettings< IndependentVariableType > >( this->initialTimeStep_, absoluteErrorTolerance_ );
     }
 
@@ -879,6 +904,15 @@ public:
 
     // Absolute local error tolerance per step
     double absoluteErrorTolerance_;
+
+    // True if the settings have one tolerance for the position values and one for the velocity values
+    bool separateTolerances_ = false;
+
+    // Absolute local error tolerance per step of the position values (if separateTolerances_)
+    double positionErrorTolerance_ = std::numeric_limits< double >::quiet_NaN( );
+
+    // Absolute local error tolerance per step of the velocity values (if separateTolerances_)
+    double velocityErrorTolerance_ = std::numeric_limits< double >::quiet_NaN( );
 };
 
 template< typename IndependentVariableType = double >
@@ -1504,13 +1538,27 @@ createIntegrator(
             if constexpr( IsDivaSupportedType< IndependentVariableType, DependentVariableType, IndependentVariableStepType >::value )
             {
                 // Create integrator
-                integrator = std::make_shared<
-                        DivaIntegrator< IndependentVariableType, DependentVariableType, DependentVariableType, IndependentVariableStepType > >(
-                        stateDerivativeFunction,
-                        initialTime,
-                        initialState,
-                        static_cast< IndependentVariableStepType >( divaSettings->initialTimeStep_ ),
-                        divaSettings->absoluteErrorTolerance_ );
+                if( divaSettings->separateTolerances_ )
+                {
+                    integrator = std::make_shared<
+                            DivaIntegrator< IndependentVariableType, DependentVariableType, DependentVariableType, IndependentVariableStepType > >(
+                            stateDerivativeFunction,
+                            initialTime,
+                            initialState,
+                            static_cast< IndependentVariableStepType >( divaSettings->initialTimeStep_ ),
+                            divaSettings->positionErrorTolerance_,
+                            divaSettings->velocityErrorTolerance_ );
+                }
+                else
+                {
+                    integrator = std::make_shared<
+                            DivaIntegrator< IndependentVariableType, DependentVariableType, DependentVariableType, IndependentVariableStepType > >(
+                            stateDerivativeFunction,
+                            initialTime,
+                            initialState,
+                            static_cast< IndependentVariableStepType >( divaSettings->initialTimeStep_ ),
+                            divaSettings->absoluteErrorTolerance_ );
+                }
             }
             else
             {
